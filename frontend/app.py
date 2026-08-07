@@ -689,8 +689,6 @@ def render_dashboard_page():
 def main():
     inject_css()
     init_session()
-    st.write("DEBUG — secrets keys:", list(st.secrets.keys()))
-    st.write("DEBUG — GROQ_API_KEY set:", "GROQ_API_KEY" in os.environ, "length:", len(os.environ.get("GROQ_API_KEY", "")))
     ensure_data_ingested()
     top_k, source_filter = render_sidebar()
 
