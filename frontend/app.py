@@ -5,7 +5,22 @@ Dark luxury Islamic-tech interface.
 
 import sys
 from pathlib import Path
+import os
+from retrieval.rag_chain import HikmahRAGChain
+from retrieval.retriever import HikmahRetriever
+from utils.config import settings
 
+# Pull Streamlit Cloud secrets into os.environ so config.py / rag_chain.py pick them up
+for _k, _v in st.secrets.items():
+    os.environ.setdefault(_k, str(_v))
+
+@st.cache_resource
+def get_rag_chain():
+    return HikmahRAGChain()
+
+@st.cache_resource
+def get_retriever():
+    return HikmahRetriever()
 # Add project root to sys.path so `from utils.config import ...` works
 # whether Streamlit is launched via `start_frontend.py` or directly.
 _ROOT = Path(__file__).resolve().parent.parent
@@ -238,23 +253,23 @@ def source_card(source: dict, index: int):
 
 def api_health():
     try:
-        r = requests.get(f"{API_BASE}/health", timeout=5)
-        return r.json() if r.status_code == 200 else None
+        retriever = get_retriever()
+        return {
+            "status": "healthy",
+            "app_name": settings.app_name,
+            "version": settings.app_version,
+            "ollama_connected": bool(settings.groq_api_key),  # repurposed: LLM available
+            "quran_verses": retriever._quran_col.count(),
+            "hadith_count": retriever._hadith_col.count(),
+        }
     except Exception:
         return None
 
 
 def api_query(question: str, top_k: int, source_filter: Optional[str]) -> Optional[dict]:
     try:
-        payload = {"question": question, "top_k": top_k, "source_filter": source_filter}
-        r = requests.post(f"{API_BASE}/query", json=payload, timeout=120)
-        if r.status_code == 200:
-            return r.json()
-        st.error(f"API error {r.status_code}: {r.text}")
-        return None
-    except requests.exceptions.ConnectionError:
-        st.error("Cannot connect to HIKMAH AI backend. Is the FastAPI server running?")
-        return None
+        rag = get_rag_chain()
+        return rag.query(question, top_k=top_k, source_filter=source_filter)
     except Exception as e:
         st.error(f"Unexpected error: {e}")
         return None
@@ -262,12 +277,21 @@ def api_query(question: str, top_k: int, source_filter: Optional[str]) -> Option
 
 def api_search(query: str, source: str, top_k: int) -> Optional[dict]:
     try:
-        payload = {"query": query, "source": source, "top_k": top_k}
-        r = requests.post(f"{API_BASE}/search", json=payload, timeout=30)
-        return r.json() if r.status_code == 200 else None
+        retriever = get_retriever()
+        sf = None if source == "all" else source
+        chunks = retriever.retrieve(query, top_k=top_k, source_filter=sf)
+        results = [
+            {
+                "citation": c.citation,
+                "source": c.source,
+                "confidence": c.confidence_pct,
+                "metadata": c.metadata,
+            }
+            for c in chunks
+        ]
+        return {"results": results}
     except Exception:
         return None
-
 
 # ── Session state init ────────────────────────────────────────────────────────
 
