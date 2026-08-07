@@ -1,31 +1,15 @@
-"""
-HIKMAH AI — Streamlit Frontend
-Dark luxury Islamic-tech interface.
-"""
-
 import sys
 from pathlib import Path
 import os
-from retrieval.rag_chain import HikmahRAGChain
-from retrieval.retriever import HikmahRetriever
-from utils.config import settings
 
-# Pull Streamlit Cloud secrets into os.environ so config.py / rag_chain.py pick them up
-for _k, _v in st.secrets.items():
-    os.environ.setdefault(_k, str(_v))
-
-@st.cache_resource
-def get_rag_chain():
-    return HikmahRAGChain()
-
-@st.cache_resource
-def get_retriever():
-    return HikmahRetriever()
 # Add project root to sys.path so `from utils.config import ...` works
-# whether Streamlit is launched via `start_frontend.py` or directly.
 _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
+
+from retrieval.rag_chain import HikmahRAGChain
+from retrieval.retriever import HikmahRetriever
+from utils.config import settings
 
 import json
 import time
