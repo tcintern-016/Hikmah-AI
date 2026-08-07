@@ -1,22 +1,25 @@
 import sys
 from pathlib import Path
 import os
+import json
+import time
+from datetime import datetime
+from typing import Optional
+
+import streamlit as st
 
 # Add project root to sys.path so `from utils.config import ...` works
 _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+# Pull Streamlit Cloud secrets into os.environ so config.py / rag_chain.py pick them up
+for _k, _v in st.secrets.items():
+    os.environ.setdefault(_k, str(_v))
+
 from retrieval.rag_chain import HikmahRAGChain
 from retrieval.retriever import HikmahRetriever
 from utils.config import settings
-
-import json
-import time
-from datetime import datetime
-from typing import Optional
-import streamlit as st
-import requests
 
 # ── Page config (must be first Streamlit call) ──────────────────────────────
 st.set_page_config(
@@ -27,7 +30,23 @@ st.set_page_config(
 )
 
 API_BASE = "http://localhost:8000/api/v1"
+@st.cache_resource
+def get_rag_chain():
+    return HikmahRAGChain()
 
+
+@st.cache_resource
+def get_retriever():
+    return HikmahRetriever()
+
+
+@st.cache_resource
+def ensure_data_ingested():
+    from ingestion.quran_ingestor import QuranIngestor
+    from ingestion.hadith_ingestor import HadithIngestor
+    QuranIngestor().ingest()
+    HadithIngestor().ingest()
+    return True
 # ── CSS Styling ──────────────────────────────────────────────────────────────
 def inject_css():
     st.markdown("""
@@ -669,6 +688,7 @@ def render_dashboard_page():
 def main():
     inject_css()
     init_session()
+    ensure_data_ingested()
     top_k, source_filter = render_sidebar()
 
     page = st.session_state.active_page
