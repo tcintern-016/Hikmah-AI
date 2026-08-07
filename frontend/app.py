@@ -265,7 +265,8 @@ def api_health():
             "quran_verses": retriever._quran_col.count(),
             "hadith_count": retriever._hadith_col.count(),
         }
-    except Exception:
+    except Exception as e:
+        st.error(f"Health check failed: {e}")
         return None
 
 
