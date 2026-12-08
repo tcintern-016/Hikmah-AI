@@ -1,7 +1,8 @@
 """
 RAG chain — retrieval + LLM generation.
 
-Uses Groq (cloud, free tier) as the LLM with llama3-8b-8192.
+Uses Groq (cloud, free tier) as the LLM. The model name comes from
+settings.groq_model (GROQ_MODEL env var / Streamlit secret, default in config.py).
 Falls back to Ollama if GROQ_API_KEY is not set.
 No model download required for Groq.
 """
@@ -26,6 +27,9 @@ from utils.logger import logger
 # Load system prompt
 _PROMPT_PATH = Path(__file__).resolve().parent.parent / "prompts" / "system_prompt.txt"
 _SYSTEM_TEMPLATE = _PROMPT_PATH.read_text(encoding="utf-8")
+
+# Set SHOW_LLM_ERRORS=1 (env var or Streamlit secret) to show the real error in the chat while debugging
+_SHOW_LLM_ERRORS = os.environ.get("SHOW_LLM_ERRORS", "") == "1"
 
 
 def _build_context(chunks: List[RetrievedChunk]) -> str:
@@ -53,17 +57,17 @@ def _build_context(chunks: List[RetrievedChunk]) -> str:
 
 def _build_llm():
     """Build LLM — Groq if API key available, else Ollama."""
-    groq_key = os.environ.get("GROQ_API_KEY", "")
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip().strip('"')
 
     if groq_key:
-        logger.info("Using Groq LLM (llama3-8b-8192)")
+        logger.info(f"Using Groq LLM ({settings.groq_model})")
         try:
             from langchain_groq import ChatGroq
             return ChatGroq(
                 api_key=groq_key,
-                model="llama-3.3-70b-versatile",
+                model=settings.groq_model,
                 temperature=0.1,
-                max_tokens=1024,
+                max_tokens=2048,
             )
         except Exception as e:
             logger.warning(f"Groq init failed: {e}. Falling back to Ollama.")
@@ -99,9 +103,10 @@ class HikmahRAGChain:
             logger.error(f"LLM call failed: {exc}")
             answer = (
                 "I apologize, but I was unable to connect to the language model. "
-                "Please ensure Ollama is running with the Llama 3 model loaded, "
-                "or set a GROQ_API_KEY in your .env file for cloud-based responses."
+                "Please try again in a moment."
             )
+            if _SHOW_LLM_ERRORS:
+                answer += f"\n\n[Debug] {type(exc).__name__}: {exc}"
         sources = [
             {
                 "citation": c.citation,
@@ -122,4 +127,7 @@ class HikmahRAGChain:
                 yield token
         except Exception as exc:
             logger.error(f"Streaming LLM call failed: {exc}")
-            yield "I apologize, but I was unable to connect to the language model."
+            msg = "I apologize, but I was unable to connect to the language model."
+            if _SHOW_LLM_ERRORS:
+                msg += f"\n\n[Debug] {type(exc).__name__}: {exc}"
+            yield msg
