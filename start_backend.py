@@ -41,11 +41,11 @@ if __name__ == "__main__":
     print(f"  Health   : http://localhost:{settings.api_port}/api/v1/health")
     print(f"{'='*60}\n")
 
-port = int(os.environ.get("PORT", settings.api_port))
-uvicorn.run(
+    uvicorn.run(
         "api.main:app",
         host=settings.api_host,
-        port=port,
-        reload=False,  # disable reload in production
+        port=settings.api_port,
+        reload=settings.api_reload,
+        reload_dirs=[str(ROOT)],
         log_level="info",
     )
